@@ -250,3 +250,24 @@
     pointer-events: auto !important;
   }
 }
+
+
+/* ==========================================================
+   12. ESPACEMENT DES BOUTONS SUR LES PAGES DÉTAIL — TV
+   Netflin n'applique `gap` sur .mainDetailButtons qu'en .layout-desktop,
+   et Jellyfin force `.detailButton { margin: 0 !important }` + `scale(1.2)`
+   au focus, ce qui colle et chevauche Lire, Bande-annonce, etc. en TV.
+   ========================================================== */
+
+.layout-tv .mainDetailButtons {
+  gap: 0.75em !important;
+  flex-wrap: wrap !important;
+}
+
+.layout-tv .mainDetailButtons .detailButton.btnPlay {
+  margin-right: 0.25em !important;
+}
+
+.layout-tv .mainDetailButtons .detailButton.show-focus:focus {
+  transform: scale(1.08) !important;
+}
