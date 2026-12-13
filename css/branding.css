@@ -1,0 +1,252 @@
+@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@latest/Theme/Netflin.min.css");
+@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@latest/Theme/add-ons/netflin-logo.min.css");
+@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@latest/Theme/add-ons/media-covers.min.css");
+
+:root {
+--nf-wordmark: url("https://raw.githubusercontent.com/lpxavplex/budflix-assets/main/img/budflix-logo.png") !important;
+--nf-wordmark-ratio: 2.414 !important;
+}
+
+.MuiAppBar-root :is(.MuiStack-root, .dashboard-appBar) > .MuiButton-root:has(.MuiButton-startIcon > img)::before,
+.MuiDrawer-paper > .MuiBox-root > .MuiList-root:first-child > li:first-child > a::before {
+    height: 2.8rem !important;
+}
+
+
+/* ==========================================================
+   BUDFLIX — Jellyfin Media Bar v6.1.3
+   CSS personnalisé consolidé
+   TV (.layout-tv) et navigateur (.layout-desktop)
+   Les clients Jellyfin Media Player reçoivent la classe
+   .client-jmp (via JS) et sont exclus des blocs 10 et 11.
+   ========================================================== */
+
+
+/* ==========================================================
+   1. EN-TÊTE TRANSPARENT SUR TV
+   ========================================================== */
+
+.layout-tv .skinHeader-withBackground {
+  background-color: transparent !important;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.7),
+    rgba(0, 0, 0, 0)
+  ) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+
+/* ==========================================================
+   2. VARIABLES TV
+   ========================================================== */
+
+.layout-tv {
+  --tv-header-h: 6rem;
+  --tv-content-drop: 4rem;
+  --tv-ring: 3px;
+}
+
+
+/* ==========================================================
+   3. POSITION DES COMMANDES TV
+   ========================================================== */
+
+.layout-tv #slides-container .volume-toggle,
+.layout-tv #slides-container .pause-button,
+.layout-tv #slides-container .ss-settings-toggle {
+  top: calc(var(--tv-header-h) + 0.5rem) !important;
+}
+
+
+/* ==========================================================
+   4. OPTIMISATIONS DES ANIMATIONS TV
+   ========================================================== */
+
+.layout-tv #slides-container .backdrop.animate,
+.layout-tv #slides-container .logo.animate {
+  animation: none !important;
+}
+
+.layout-tv #slides-container *:not(.slide):not(.video-container) {
+  transition: none !important;
+}
+
+.layout-tv #slides-container .slide {
+  transition: opacity 0.3s linear !important;
+}
+
+.layout-tv #slides-container .backdrop {
+  will-change: auto !important;
+}
+
+.layout-tv #slides-container .backdrop.low-quality,
+.layout-tv #slides-container .backdrop.high-quality {
+  filter: none !important;
+  transform: none !important;
+}
+
+.layout-tv #slides-container .detail-button,
+.layout-tv #slides-container .favorite-button,
+.layout-tv #slides-container .arrow {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.layout-tv .ss-settings {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(14, 17, 24, 0.96) !important;
+}
+
+
+/* ==========================================================
+   5. TRAILERS TV
+   ========================================================== */
+
+.layout-tv #slides-container .video-player {
+  width: 100vw;
+  height: 56.25vw;
+  min-width: calc(var(--slideshow-height) * 1.7778);
+  min-height: var(--slideshow-height);
+}
+
+
+/* ==========================================================
+   6. POSITION DU BLOC MEDIA BAR — TV
+   ========================================================== */
+
+.layout-tv #slides-container .slide-content {
+  top: auto !important;
+
+  bottom: calc(
+    var(--slideshow-height)
+    - var(--slideshow-content-top)
+    + var(--slideshow-dots-reserve)
+    - var(--tv-content-drop)
+  ) !important;
+
+  max-height: calc(
+    var(--slideshow-rows-top, var(--slideshow-content-top))
+    - var(--slideshow-dots-reserve)
+    + var(--tv-content-drop)
+    - var(--tv-header-h)
+    - 2vh
+  ) !important;
+}
+
+
+/* ==========================================================
+   7. ESPACE POUR LES ANNEAUX DE FOCUS TV
+   ========================================================== */
+
+.layout-tv #slides-container .slide-content {
+  box-sizing: content-box !important;
+  padding: 1rem !important;
+  margin: -1rem !important;
+}
+
+
+/* ==========================================================
+   8. MASQUAGE DES COMMANDES MEDIA BAR
+   ========================================================== */
+
+.ss-settings-toggle,
+.ss-settings,
+.pause-button,
+.layout-tv #slides-container .arrow {
+  display: none !important;
+}
+
+
+/* ==========================================================
+   9. ANNEAUX DE FOCUS TV
+   ========================================================== */
+
+.layout-tv #slides-container .play-button:focus,
+.layout-tv #slides-container .detail-button:focus,
+.layout-tv #slides-container .favorite-button:focus {
+  outline: none !important;
+  box-shadow:
+    0 0 0 var(--tv-ring),
+    0 0 0 calc(var(--tv-ring) + 2px) rgba(0, 0, 0, 0.55) !important;
+}
+
+
+/* ==========================================================
+   10. DESCENTE DU CONTENU MEDIA BAR — NAVIGATEUR DE BUREAU
+   Uniquement .layout-desktop, hors Jellyfin Media Player.
+   On abaisse le bas du bloc (au lieu d'un translate) et on
+   garde le max-height du plugin : le contenu ne peut donc
+   plus passer sous les rangées de médias.
+   La TV est déjà gérée par la section 6.
+   ========================================================== */
+
+.layout-desktop:not(.client-jmp) #slides-container .slide-content {
+  --desk-text-drop: clamp(20px, 5vh, 60px);
+
+  bottom: calc(
+    var(--slideshow-height)
+    - var(--slideshow-content-top)
+    + var(--slideshow-dots-reserve)
+    - var(--desk-text-drop)
+  ) !important;
+}
+
+
+/* ==========================================================
+   11. NAVIGATION SUPÉRIEURE BUDFLIX — TV
+   Onglets centrés sur la ligne du haut.
+   - uniquement .layout-tv, hors Jellyfin Media Player
+   - uniquement si la fenêtre est assez large (≥ 1200 px),
+     sinon l'en-tête natif de Jellyfin est conservé
+   ========================================================== */
+
+@media (min-width: 1200px) {
+
+  .layout-tv:not(.client-jmp) .skinHeader {
+    position: relative !important;
+  }
+
+  .layout-tv:not(.client-jmp) .headerLeft,
+  .layout-tv:not(.client-jmp) .headerRight {
+    position: relative !important;
+    z-index: 2 !important;
+    pointer-events: none !important;
+  }
+
+  .layout-tv:not(.client-jmp) .headerLeft button,
+  .layout-tv:not(.client-jmp) .headerLeft a,
+  .layout-tv:not(.client-jmp) .headerRight button,
+  .layout-tv:not(.client-jmp) .headerRight a {
+    pointer-events: auto !important;
+  }
+
+  .layout-tv:not(.client-jmp) .headerTabs {
+    position: absolute !important;
+    top: 0 !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    z-index: 1 !important;
+
+    /* Sur ≤ 100em (1600 px), Jellyfin force .layout-tv .sectionTabs à width: 100%,
+       ce qui recouvre .headerTop et bloque les clics sur ses boutons. */
+    width: auto !important;
+    max-width: 55% !important;
+    height: 5em !important;
+    margin: 0 !important;
+
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    pointer-events: none !important;
+  }
+
+  .layout-tv:not(.client-jmp) .headerTabs button,
+  .layout-tv:not(.client-jmp) .headerTabs .emby-tab-button {
+    pointer-events: auto !important;
+  }
+}
