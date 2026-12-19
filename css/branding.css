@@ -271,3 +271,33 @@
 .layout-tv .mainDetailButtons .detailButton.show-focus:focus {
   transform: scale(1.08) !important;
 }
+/* ==========================================================
+   13. RANGÉES TV ANCRÉES AU CONTENU DU MEDIA BAR
+   Le titre de My Media suit --slideshow-content-top plutôt que
+   le bas du hero plein écran. L'offset de -7,9 vh laisse environ
+   48 px après les commandes sur la capture 1920x1080 mesurée.
+   Modifier --tv-home-rows-offset pour ajuster cet espace.
+   ========================================================== */
+
+.layout-tv:not(.client-jmp) {
+  --tv-home-rows-offset: -7.9vh;
+}
+
+.layout-tv:not(.client-jmp) .homeSectionsContainer {
+  margin-top: calc(
+    var(--slideshow-content-top, 65vh)
+    - var(--slideshow-page-offset, 0px)
+    + var(--tv-home-rows-offset)
+  ) !important;
+}
+/* ==========================================================
+   14. DÉMARRAGE TV SANS CLIGNOTEMENT
+   Le menu et la Media Bar restent visibles dès leur premier rendu.
+   Seules les rangées attendent que les deux soient présentes.
+   ========================================================== */
+
+html.layout-tv:not(.client-jmp):not(.mb-tv-mediabar-ready) .homeSectionsContainer {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

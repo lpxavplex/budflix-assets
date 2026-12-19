@@ -1,10 +1,10 @@
 /* ==========================================================================
-   Media Bar — réglages serveur + son des trailers + télécommande TV  (v15)
+   Media Bar — réglages serveur + son des trailers + télécommande TV  (v16)
    Plateformes : LG webOS, Samsung Tizen, Amazon Fire TV (navigateur Silk, etc.)
    Fonctionne dans les apps Jellyfin web (webOS, Tizen) et dans les navigateurs.
    Syntaxe : ES5 uniquement (compatible vieux Chromium de TV).
 
-   Sommaire : options · outils communs · 0. Jellyfin Media Player
+   Sommaire : options · détection TV · outils communs · 0. Jellyfin Media Player
    · 1. réglages serveur · 2. démarrage de secours · 3. son des trailers
    · 4. pause hors écran · 5. télécommande TV
    · 6. clic en affichage TV · démarrage
@@ -16,6 +16,16 @@
          démarrage sur les moteurs sans :focus-within (Chrome < 60).
    v15 : en affichage TV, un clic à la souris sur un bouton du slider déclenche
          son action au lieu de faire défiler la page.
+   v16 : allègement du chargement sur TV.
+         - En affichage TV, les trailers YouTube sont désactivés par défaut
+           (option TRAILERS_ON_TV) : plus de lecteur YouTube chargé à l'accueil.
+           Le son et la pause des trailers ne sont alors pas initialisés.
+         - La pause hors écran n'utilise plus getComputedStyle ni
+           getBoundingClientRect à chaque cycle (mises en page forcées) : la
+           part visible vient d'un IntersectionObserver, et le test de
+           recouvrement (elementFromPoint) ne s'exécute que si une vidéo joue.
+         - Test de recouvrement toutes les 1 s au lieu de 500 ms.
+         Le comportement sur ordinateur est inchangé (trailers activés).
    ========================================================================== */
 (function (window, document) {
   'use strict';
@@ -23,11 +33,12 @@
   /* Protection contre une double injection du script */
   if (window.__mediabarTvLoaded) return;
   window.__mediabarTvLoaded = true;
-  window.__mediabarTvVersion = 15;
+  window.__mediabarTvVersion = 16;
 
   /* ====================================================================== */
   /* Options                                                                 */
   /* ====================================================================== */
+  var TRAILERS_ON_TV = false;      /* false = pas de trailers en affichage TV (recommandé) */
   var SOUND_ON_BY_DEFAULT = true;  /* son des trailers activé dès la première interaction */
   var TV_REMOTE_SUPPORT = true;    /* navigation à la télécommande (webOS, Tizen, Fire TV) */
   var FORCE_TV_REMOTE = false;     /* true = télécommande même hors TV (test dans Chrome) */
@@ -40,9 +51,25 @@
   var PAUSE_TRAILERS_WHEN_HIDDEN = true; /* pause si la barre est hors écran / recouverte */
   var PAUSE_VISIBLE_RATIO = 0.5;   /* pause sous 50 % de la barre visible */
   var RESUME_VISIBLE_RATIO = 0.6;  /* reprise au-dessus de 60 % */
+  var COVER_CHECK_MS = 1000;       /* fréquence du test de recouvrement (ms) */
   var DEFAULT_FOCUS = 'home';      /* 'home' | 'homebutton' | 'carousel' | 'none' */
   var DEBUG = false;               /* messages [mediabar-tv] dans la console */
   var DEBUG_OVERLAY = false;       /* mêmes messages affichés à l'écran */
+
+  /* ====================================================================== */
+  /* Détection de l'affichage TV (avant la config, qui en dépend)            */
+  /* ====================================================================== */
+  /* TV réelle (webOS, Tizen, Fire TV), ou ?tv=true dans l'adresse (test sur
+     ordinateur), ou classe layout-tv déjà posée sur <html>. */
+  function detectTvMode() {
+    var ua = navigator.userAgent || '';
+    if (/Web0S|webOS|Tizen/i.test(ua) || /\bAFT[A-Z0-9]*\b/.test(ua)) return true;
+    if (/[?&]tv=true/i.test(window.location.href)) return true;
+    return document.documentElement.classList.contains('layout-tv');
+  }
+
+  var TV_MODE = detectTvMode();
+  var TRAILERS_ENABLED = TV_MODE ? TRAILERS_ON_TV : true;
 
   /* Réglages imposés par le serveur */
   var SERVER_CONFIG = {
@@ -53,7 +80,7 @@
     maxSeries: 0,
     libraries: [],                   /* [] = toutes ; sinon ['Films', 'Séries'] */
     trailerLibraries: [],            /* [] = partout où les trailers sont activés */
-    enableTrailers: true,
+    enableTrailers: TRAILERS_ENABLED,
     allowTrailersOnTouch: false,
     trailerStartDelayMs: 3500,
     trailerVolume: 50,
@@ -135,7 +162,7 @@
 
   /* Une seule minuterie pour toutes les tâches permanentes (moins de réveils CPU) */
   function every(periodMs, task) {
-    tickTasks.push({ ticks: Math.round(periodMs / TICK_MS), run: task });
+    tickTasks.push({ ticks: Math.max(1, Math.round(periodMs / TICK_MS)), run: task });
     if (tickTasks.length === 1) window.setInterval(onTick, TICK_MS);
   }
 
@@ -207,6 +234,67 @@
     })();
   }
 
+  /* ====================================================================== */
+  /* ====================================================================== */
+  /* Démarrage TV : menu et Media Bar visibles sans attente, rangées ensuite */
+  /* ====================================================================== */
+  function initTvStartupOrder() {
+    if (!TV_MODE) return;
+
+    var html = document.documentElement;
+    var attempts = 0;
+    var maxAttempts = 150;
+    var pollTimer = null;
+    var fallbackTimer = null;
+
+    function releaseFallback() {
+      if (!isHomeRoute()) return;
+      html.classList.add('mb-tv-header-ready');
+      html.classList.add('mb-tv-mediabar-ready');
+      log('ordre visuel TV : affichage de secours des rangées');
+    }
+
+    function check() {
+      if (!isHomeRoute()) return;
+
+      /* Le menu et la Media Bar ne sont jamais masqués ni retardés par ce script. */
+      if (query('.skinHeader')) html.classList.add('mb-tv-header-ready');
+
+      var activeSlide = query('#slides-container .slide.active');
+      var slideContent = activeSlide && query('.slide-content', activeSlide);
+      if (html.classList.contains('mb-tv-header-ready') && activeSlide && slideContent) {
+        html.classList.add('mb-tv-mediabar-ready');
+      }
+
+      if (html.classList.contains('mb-tv-header-ready') &&
+          html.classList.contains('mb-tv-mediabar-ready')) {
+        window.clearTimeout(pollTimer);
+        window.clearTimeout(fallbackTimer);
+        log('menu et Media Bar visibles ; rangées prêtes');
+        return;
+      }
+
+      if (++attempts >= maxAttempts) {
+        releaseFallback();
+        return;
+      }
+      pollTimer = window.setTimeout(check, 200);
+    }
+
+    function beginHomeStartup() {
+      if (!isHomeRoute()) return;
+      attempts = 0;
+      html.classList.remove('mb-tv-header-ready');
+      html.classList.remove('mb-tv-mediabar-ready');
+      window.clearTimeout(pollTimer);
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = window.setTimeout(releaseFallback, 30000);
+      check();
+    }
+
+    beginHomeStartup();
+    window.addEventListener('hashchange', beginHomeStartup);
+  }
   /* ====================================================================== */
   /* 0. Jellyfin Media Player : classe client-jmp                            */
   /* ====================================================================== */
@@ -427,7 +515,11 @@
   /* ====================================================================== */
   /* Pause : barre peu visible, écran de veille, boîte de dialogue, page masquée
      ou hors accueil. Au retour, seule la vidéo du slide actif reprend, et
-     seulement si c'est ce script qui l'avait mise en pause. */
+     seulement si c'est ce script qui l'avait mise en pause.
+
+     v16 : la part visible vient d'un IntersectionObserver (aucune mesure de mise
+     en page forcée). Le test de recouvrement (elementFromPoint) ne tourne que si
+     une vidéo joue ou a été mise en pause par ce script. */
   var pauseDebugInfo = function () { return 'module de pause non initialisé'; };
   window.__mediabarPauseDebug = function () { return pauseDebugInfo(); };
 
@@ -435,20 +527,41 @@
     var SCREENSAVER_SELECTORS = '.screensaver, .backdropScreensaver, .logoScreenSaver, #screensaver';
     /* Points de test, dans le haut de la barre (hors en-tête et rangées) */
     var COVER_POINTS = [[0.3, 0.3], [0.7, 0.3], [0.5, 0.45], [0.3, 0.55], [0.7, 0.55]];
+    var HAS_OBSERVER = typeof window.IntersectionObserver === 'function';
+    var RATIO_STEPS = [];
     var reason = '';          /* '' = lecture autorisée */
     var coveredSince = 0;
     var lastRatio = 1;
     var lastCovered = 0;
     var paused = [];
-    var scrollTimer = 0;
+    var observer = null;
+    var observed = null;
+
+    for (var step = 0; step <= 20; step++) RATIO_STEPS.push(step / 20);
 
     function screensaverActive() {
       return document.body.classList.contains('screensaver-noScroll') ||
         !!query(SCREENSAVER_SELECTORS);
     }
 
-    /* Part de la barre visible à l'écran (0 à 1) */
-    function visibleRatio(container) {
+    /* Part visible reçue de l'IntersectionObserver */
+    function onIntersect(entries) {
+      var entry = entries[entries.length - 1];
+      lastRatio = entry.isIntersecting ? entry.intersectionRatio : 0;
+      check();
+    }
+
+    /* (Ré)observe la barre ; elle est recréée à chaque relance du Media Bar */
+    function watchContainer(container) {
+      if (!HAS_OBSERVER || observed === container) return;
+      if (!observer) observer = new window.IntersectionObserver(onIntersect, { threshold: RATIO_STEPS });
+      observer.disconnect();
+      observed = container;
+      observer.observe(container);
+    }
+
+    /* Repli pour les moteurs sans IntersectionObserver (mesures de mise en page) */
+    function measuredRatio(container) {
       var cs = window.getComputedStyle(container);
       if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
       var rect = container.getBoundingClientRect();
@@ -456,6 +569,34 @@
       var viewport = window.innerHeight || document.documentElement.clientHeight;
       var visible = Math.min(rect.bottom, viewport) - Math.max(rect.top, 0);
       return Math.max(0, visible) / rect.height;
+    }
+
+    function visibleRatio(container) {
+      if (!HAS_OBSERVER) return measuredRatio(container);
+      watchContainer(container);
+      var inline = container.style;
+      if (inline.display === 'none' || inline.visibility === 'hidden') return 0;
+      return lastRatio;
+    }
+
+    /* Une vidéo joue-t-elle, ou en a-t-on mis une en pause ? */
+    function playbackActive() {
+      if (paused.length) return true;
+      var players = api.STATE.slideshow.players || {};
+      var ids = Object.keys(players);
+      for (var i = 0; i < ids.length; i++) {
+        var player = players[ids[i]];
+        if (!player || typeof player.getPlayerState !== 'function') continue;
+        try {
+          var state = player.getPlayerState();
+          if (state === 1 || state === 3) return true;
+        } catch (e) { /* lecteur pas prêt */ }
+      }
+      var videos = document.querySelectorAll('#slides-container video');
+      for (var j = 0; j < videos.length; j++) {
+        if (!videos[j].paused && !videos[j].ended) return true;
+      }
+      return false;
     }
 
     /* Nombre de points (sur 5) recouverts par un élément étranger à la barre */
@@ -484,6 +625,13 @@
       lastRatio = visibleRatio(container);
       if (lastRatio < (reason === 'hors écran' ? RESUME_VISIBLE_RATIO : PAUSE_VISIBLE_RATIO)) {
         return 'hors écran';
+      }
+
+      /* Rien ne joue : inutile de tester le recouvrement (mesure coûteuse) */
+      if (!reason && !playbackActive()) {
+        coveredSince = 0;
+        lastCovered = 0;
+        return '';
       }
 
       lastCovered = coveredPoints(container);
@@ -562,32 +710,35 @@
       }
     }
 
-    /* Une mesure au plus toutes les 100 ms pendant le défilement */
-    function onScroll() {
-      if (scrollTimer) return;
-      scrollTimer = window.setTimeout(function () {
-        scrollTimer = 0;
-        check();
-      }, 100);
-    }
-
     pauseDebugInfo = function () {
       var text = 'suspendu=' + !!reason + ' raison=' + (reason || 'aucune') +
         ' partVisible=' + Math.round(lastRatio * 100) + '%' +
         ' pointsRecouverts=' + lastCovered + '/5' +
         ' écranDeVeille=' + screensaverActive() +
-        ' vidéosEnPause=' + paused.length;
+        ' vidéosEnPause=' + paused.length +
+        ' observateur=' + HAS_OBSERVER;
       if (window.console) window.console.log('[mediabar-tv] ' + text);
       return text;
     };
 
-    every(500, check);
-    /* Réactions immédiates : défilement, page masquée, navigation, écran de veille */
-    window.addEventListener('scroll', onScroll, PASSIVE_CAPTURE);
+    every(COVER_CHECK_MS, check);
+    /* Réactions immédiates : navigation, page masquée, écran de veille ;
+       le défilement est couvert par l'IntersectionObserver */
     window.addEventListener('hashchange', check);
     document.addEventListener('visibilitychange', check);
     new window.MutationObserver(check)
       .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    /* Repli sans IntersectionObserver : on garde l'écoute du défilement */
+    if (!HAS_OBSERVER) {
+      var scrollTimer = 0;
+      window.addEventListener('scroll', function () {
+        if (scrollTimer) return;
+        scrollTimer = window.setTimeout(function () {
+          scrollTimer = 0;
+          check();
+        }, 100);
+      }, PASSIVE_CAPTURE);
+    }
 
     log('pause des trailers hors écran activée');
   }
@@ -1150,6 +1301,7 @@
           ' ratio=' + (window.devicePixelRatio || 1),
         'html.class=' + document.documentElement.className,
         'hash=' + window.location.hash + ' accueil=' + isHomeRoute(),
+        'affichage TV=' + TV_MODE + ' trailers=' + SERVER_CONFIG.enableTrailers,
         'skinHeader : ' + describeBox(query('.skinHeader')),
         'headerTabs : ' + describeBox(query('.headerTabs')),
         'onglet Accueil : ' + describeBox(homeTab()),
@@ -1203,8 +1355,11 @@
   /* ====================================================================== */
   /* Démarrage                                                               */
   /* ====================================================================== */
+  initTvStartupOrder();
   var tvRemoteActive = TV_REMOTE_SUPPORT && (PLATFORM !== 'other' || FORCE_TV_REMOTE);
-  log('v15 chargée ; plateforme :', PLATFORM, '; télécommande :', tvRemoteActive);
+  var trailersOn = !!SERVER_CONFIG.enableTrailers;
+  log('v16 chargée ; plateforme :', PLATFORM, '; affichage TV :', TV_MODE,
+    '; trailers :', trailersOn, '; télécommande :', tvRemoteActive);
 
   /* Jellyfin Media Player n'existe que sur ordinateur */
   if (TAG_JMP_CLIENT && PLATFORM === 'other') safely(initJmpTag);
@@ -1213,11 +1368,21 @@
     log('Media Bar détecté');
     safely(initConfigEnforcer, api);
     if (STARTUP_WATCHDOG) safely(initStartupWatchdog, api);
-    if (SOUND_ON_BY_DEFAULT) safely(initSound, api);
-    if (PAUSE_TRAILERS_WHEN_HIDDEN) safely(initHiddenPause, api);
+    /* Sans trailers (affichage TV par défaut), son et pause n'ont rien à gérer */
+    if (trailersOn && SOUND_ON_BY_DEFAULT) safely(initSound, api);
+    if (trailersOn && PAUSE_TRAILERS_WHEN_HIDDEN) safely(initHiddenPause, api);
   });
 
-  if (tvRemoteActive) safely(initTvRemote);
+  if (tvRemoteActive) {
+    if (TV_MODE && window.requestAnimationFrame) {
+      /* Laisse d'abord le navigateur peindre le menu et la Media Bar. */
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(function () { safely(initTvRemote); });
+      });
+    } else {
+      safely(initTvRemote);
+    }
+  }
 
   /* Hors télécommande aussi : l'affichage TV peut être choisi sur ordinateur */
   document.addEventListener('mousedown', keepClickInPlace, true);
