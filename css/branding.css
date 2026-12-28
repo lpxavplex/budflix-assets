@@ -1,22 +1,28 @@
-@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@latest/Theme/Netflin.min.css");
-@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@latest/Theme/add-ons/netflin-logo.min.css");
-@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@latest/Theme/add-ons/media-covers.min.css");
+/* Version Netflin épinglée sur le tag v1.2.5 (commit a62266ebd51191bb5cc8e519faaa2b96dcf4f61f) */
+@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@v1.2.5/Theme/Netflin.min.css");
+/* DÉPENDANCE : media-covers.min.css est chargé dynamiquement par media-bar-custom.js
+   uniquement hors TV (!TV_MODE). Sur ordinateur, si branding.css est utilisé sans
+   media-bar-custom.js, l'extension media-covers ne sera pas chargée. */
 
 :root {
---nf-wordmark: url("https://raw.githubusercontent.com/lpxavplex/budflix-assets/main/img/budflix-logo.png") !important;
+--nf-wordmark: url("https://cdn.jsdelivr.net/gh/lpxavplex/budflix-assets@main/img/budflix-logo.png") !important;
 --nf-wordmark-ratio: 2.414 !important;
 }
 
+/* Propriétés du logo reprises de netflin-logo.css pour économiser un @import */
 .MuiAppBar-root :is(.MuiStack-root, .dashboard-appBar) > .MuiButton-root:has(.MuiButton-startIcon > img)::before,
 .MuiDrawer-paper > .MuiBox-root > .MuiList-root:first-child > li:first-child > a::before {
+    content: "";
     height: 2.8rem !important;
+    aspect-ratio: var(--nf-wordmark-ratio);
+    background: var(--nf-wordmark) center / contain no-repeat;
 }
 
 
 /* ==========================================================
    BUDFLIX — Jellyfin Media Bar v6.1.3
    CSS personnalisé consolidé
-   TV (.layout-tv) et navigateur (.layout-desktop)
+   TV (.layout-tv / .budflix-tv) et navigateur (.layout-desktop)
    Les clients Jellyfin Media Player reçoivent la classe
    .client-jmp (via JS) et sont exclus des blocs 10 et 11.
    ========================================================== */
@@ -26,7 +32,8 @@
    1. EN-TÊTE TRANSPARENT SUR TV
    ========================================================== */
 
-.layout-tv .skinHeader-withBackground {
+.layout-tv .skinHeader-withBackground,
+.budflix-tv .skinHeader-withBackground {
   background-color: transparent !important;
   background-image: linear-gradient(
     to bottom,
@@ -44,7 +51,8 @@
    2. VARIABLES TV
    ========================================================== */
 
-.layout-tv {
+.layout-tv,
+.budflix-tv {
   --tv-header-h: 6rem;
   --tv-content-drop: 4rem;
   --tv-ring: 3px;
@@ -57,7 +65,10 @@
 
 .layout-tv #slides-container .volume-toggle,
 .layout-tv #slides-container .pause-button,
-.layout-tv #slides-container .ss-settings-toggle {
+.layout-tv #slides-container .ss-settings-toggle,
+.budflix-tv #slides-container .volume-toggle,
+.budflix-tv #slides-container .pause-button,
+.budflix-tv #slides-container .ss-settings-toggle {
   top: calc(var(--tv-header-h) + 0.5rem) !important;
 }
 
@@ -67,39 +78,71 @@
    ========================================================== */
 
 .layout-tv #slides-container .backdrop.animate,
-.layout-tv #slides-container .logo.animate {
+.layout-tv #slides-container .logo.animate,
+.budflix-tv #slides-container .backdrop.animate,
+.budflix-tv #slides-container .logo.animate {
   animation: none !important;
 }
 
-.layout-tv #slides-container *:not(.slide):not(.video-container) {
+.layout-tv #slides-container *:not(.slide):not(.video-container),
+.budflix-tv #slides-container *:not(.slide):not(.video-container) {
   transition: none !important;
 }
 
-.layout-tv #slides-container .slide {
-  transition: opacity 0.3s linear !important;
+.layout-tv #slides-container .slide,
+.budflix-tv #slides-container .slide {
+  transition: none !important;
 }
 
-.layout-tv #slides-container .backdrop {
+.layout-tv #slides-container .backdrop,
+.budflix-tv #slides-container .backdrop {
   will-change: auto !important;
 }
 
 .layout-tv #slides-container .backdrop.low-quality,
-.layout-tv #slides-container .backdrop.high-quality {
+.layout-tv #slides-container .backdrop.high-quality,
+.budflix-tv #slides-container .backdrop.low-quality,
+.budflix-tv #slides-container .backdrop.high-quality {
   filter: none !important;
   transform: none !important;
 }
 
 .layout-tv #slides-container .detail-button,
 .layout-tv #slides-container .favorite-button,
-.layout-tv #slides-container .arrow {
+.layout-tv #slides-container .arrow,
+.budflix-tv #slides-container .detail-button,
+.budflix-tv #slides-container .favorite-button,
+.budflix-tv #slides-container .arrow {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-.layout-tv .ss-settings {
+.layout-tv .ss-settings,
+.budflix-tv .ss-settings {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: rgba(14, 17, 24, 0.96) !important;
+}
+
+/* Neutralisation des effets coûteux Netflin pendant la lecture (OSD & dialogues) */
+.layout-tv .videoOsdBottom,
+.layout-tv .osdHeader,
+.layout-tv .sliderBubble,
+.layout-tv .chapterThumbWrapper,
+.layout-tv .dialog,
+.layout-tv .actionSheet,
+.budflix-tv .videoOsdBottom,
+.budflix-tv .osdHeader,
+.budflix-tv .sliderBubble,
+.budflix-tv .chapterThumbWrapper,
+.budflix-tv .dialog,
+.budflix-tv .actionSheet {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+  animation: none !important;
 }
 
 
@@ -107,7 +150,8 @@
    5. TRAILERS TV
    ========================================================== */
 
-.layout-tv #slides-container .video-player {
+.layout-tv #slides-container .video-player,
+.budflix-tv #slides-container .video-player {
   width: 100vw;
   height: 56.25vw;
   min-width: calc(var(--slideshow-height) * 1.7778);
@@ -119,7 +163,8 @@
    6. POSITION DU BLOC MEDIA BAR — TV
    ========================================================== */
 
-.layout-tv #slides-container .slide-content {
+.layout-tv #slides-container .slide-content,
+.budflix-tv #slides-container .slide-content {
   top: auto !important;
 
   bottom: calc(
@@ -143,7 +188,8 @@
    7. ESPACE POUR LES ANNEAUX DE FOCUS TV
    ========================================================== */
 
-.layout-tv #slides-container .slide-content {
+.layout-tv #slides-container .slide-content,
+.budflix-tv #slides-container .slide-content {
   box-sizing: content-box !important;
   padding: 1rem !important;
   margin: -1rem !important;
@@ -157,7 +203,8 @@
 .ss-settings-toggle,
 .ss-settings,
 .pause-button,
-.layout-tv #slides-container .arrow {
+.layout-tv #slides-container .arrow,
+.budflix-tv #slides-container .arrow {
   display: none !important;
 }
 
@@ -168,7 +215,10 @@
 
 .layout-tv #slides-container .play-button:focus,
 .layout-tv #slides-container .detail-button:focus,
-.layout-tv #slides-container .favorite-button:focus {
+.layout-tv #slides-container .favorite-button:focus,
+.budflix-tv #slides-container .play-button:focus,
+.budflix-tv #slides-container .detail-button:focus,
+.budflix-tv #slides-container .favorite-button:focus {
   outline: none !important;
   box-shadow:
     0 0 0 var(--tv-ring),
@@ -207,12 +257,15 @@
 
 @media (min-width: 1200px) {
 
-  .layout-tv:not(.client-jmp) .skinHeader {
+  .layout-tv:not(.client-jmp) .skinHeader,
+  .budflix-tv:not(.client-jmp) .skinHeader {
     position: relative !important;
   }
 
   .layout-tv:not(.client-jmp) .headerLeft,
-  .layout-tv:not(.client-jmp) .headerRight {
+  .layout-tv:not(.client-jmp) .headerRight,
+  .budflix-tv:not(.client-jmp) .headerLeft,
+  .budflix-tv:not(.client-jmp) .headerRight {
     position: relative !important;
     z-index: 2 !important;
     pointer-events: none !important;
@@ -221,11 +274,16 @@
   .layout-tv:not(.client-jmp) .headerLeft button,
   .layout-tv:not(.client-jmp) .headerLeft a,
   .layout-tv:not(.client-jmp) .headerRight button,
-  .layout-tv:not(.client-jmp) .headerRight a {
+  .layout-tv:not(.client-jmp) .headerRight a,
+  .budflix-tv:not(.client-jmp) .headerLeft button,
+  .budflix-tv:not(.client-jmp) .headerLeft a,
+  .budflix-tv:not(.client-jmp) .headerRight button,
+  .budflix-tv:not(.client-jmp) .headerRight a {
     pointer-events: auto !important;
   }
 
-  .layout-tv:not(.client-jmp) .headerTabs {
+  .layout-tv:not(.client-jmp) .headerTabs,
+  .budflix-tv:not(.client-jmp) .headerTabs {
     position: absolute !important;
     top: 0 !important;
     left: 50% !important;
@@ -246,7 +304,9 @@
   }
 
   .layout-tv:not(.client-jmp) .headerTabs button,
-  .layout-tv:not(.client-jmp) .headerTabs .emby-tab-button {
+  .layout-tv:not(.client-jmp) .headerTabs .emby-tab-button,
+  .budflix-tv:not(.client-jmp) .headerTabs button,
+  .budflix-tv:not(.client-jmp) .headerTabs .emby-tab-button {
     pointer-events: auto !important;
   }
 }
@@ -259,16 +319,19 @@
    au focus, ce qui colle et chevauche Lire, Bande-annonce, etc. en TV.
    ========================================================== */
 
-.layout-tv .mainDetailButtons {
+.layout-tv .mainDetailButtons,
+.budflix-tv .mainDetailButtons {
   gap: 0.75em !important;
   flex-wrap: wrap !important;
 }
 
-.layout-tv .mainDetailButtons .detailButton.btnPlay {
+.layout-tv .mainDetailButtons .detailButton.btnPlay,
+.budflix-tv .mainDetailButtons .detailButton.btnPlay {
   margin-right: 0.25em !important;
 }
 
-.layout-tv .mainDetailButtons .detailButton.show-focus:focus {
+.layout-tv .mainDetailButtons .detailButton.show-focus:focus,
+.budflix-tv .mainDetailButtons .detailButton.show-focus:focus {
   transform: scale(1.08) !important;
 }
 /* ==========================================================
@@ -279,11 +342,13 @@
    Modifier --tv-home-rows-offset pour ajuster cet espace.
    ========================================================== */
 
-.layout-tv:not(.client-jmp) {
+.layout-tv:not(.client-jmp),
+.budflix-tv:not(.client-jmp) {
   --tv-home-rows-offset: -7.9vh;
 }
 
-.layout-tv:not(.client-jmp) .homeSectionsContainer {
+.layout-tv:not(.client-jmp) .homeSectionsContainer,
+.budflix-tv:not(.client-jmp) .homeSectionsContainer {
   margin-top: calc(
     var(--slideshow-content-top, 65vh)
     - var(--slideshow-page-offset, 0px)
@@ -291,12 +356,14 @@
   ) !important;
 }
 /* ==========================================================
-   14. DÉMARRAGE TV SANS CLIGNOTEMENT
-   Le menu et la Media Bar restent visibles dès leur premier rendu.
-   Seules les rangées attendent que les deux soient présentes.
+   14. DÉMARRAGE TV SANS CLIGNOTEMENT (AFFICHAGE SÛR PAR DÉFAUT)
+   Les rangées restent visibles par défaut. Elles ne sont masquées
+   que temporairement lorsque le JS pose .mb-tv-rows-pending
+   (uniquement si la Media Bar est réellement présente, secours 6 s).
    ========================================================== */
 
-html.layout-tv:not(.client-jmp):not(.mb-tv-mediabar-ready) .homeSectionsContainer {
+html.layout-tv.mb-tv-rows-pending:not(.client-jmp) .homeSectionsContainer,
+html.budflix-tv.mb-tv-rows-pending:not(.client-jmp) .homeSectionsContainer {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;

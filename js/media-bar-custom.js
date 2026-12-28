@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Media Bar — réglages serveur + son des trailers + télécommande TV  (v16)
+   Media Bar — réglages serveur + son des trailers + télécommande TV  (v17)
    Plateformes : LG webOS, Samsung Tizen, Amazon Fire TV (navigateur Silk, etc.)
    Fonctionne dans les apps Jellyfin web (webOS, Tizen) et dans les navigateurs.
    Syntaxe : ES5 uniquement (compatible vieux Chromium de TV).
@@ -26,6 +26,25 @@
            recouvrement (elementFromPoint) ne s'exécute que si une vidéo joue.
          - Test de recouvrement toutes les 1 s au lieu de 500 ms.
          Le comportement sur ordinateur est inchangé (trailers activés).
+   v17 : optimisation TV (LG webOS / clients peu puissants).
+         - Classe budflix-tv posée immédiatement sur <html> quand TV_MODE = true.
+         - Toutes les clés de configuration Media Bar sont définies dans
+           SERVER_CONFIG (aucun réglage laissé au tableau de bord ou aux défauts).
+         - Mise en veille complète des timers/intervalles/écouteurs hors accueil
+           et pendant la lecture vidéo (route + OSD, pas juste <video>).
+         - Ordre de démarrage TV sûr par défaut (rangées visibles tant que la
+           Media Bar n'est pas détectée, fallback réduit à 6 s).
+         - Détachement des écouteurs markUserMoved après le premier geste.
+         - Add-on Netflin media-covers.min.css chargé dynamiquement par ce
+           script uniquement hors TV (!TV_MODE). Dépendance : sur ordinateur,
+           branding.css seul (sans ce script) ne charge plus media-covers.
+   v18 : corrections de review.
+         - Resynchronisation bornée (sans polling permanent) de syncTickTimer()
+           si le retour sur #/home survient avant la fermeture complète de l'OSD.
+         - Séparation entre enregistrement de la config Media Bar et relance
+           structurelle (reset/bootstrap différé tant que l'accueil n'est pas actif).
+         - initialFocus() suspendu hors accueil / en lecture et repris au retour.
+         - onKeyDown et les autres gardes de navigation TV utilisent isHomeActive().
    ========================================================================== */
 (function (window, document) {
   'use strict';
@@ -33,7 +52,7 @@
   /* Protection contre une double injection du script */
   if (window.__mediabarTvLoaded) return;
   window.__mediabarTvLoaded = true;
-  window.__mediabarTvVersion = 16;
+  window.__mediabarTvVersion = 18;
 
   /* ====================================================================== */
   /* Options                                                                 */
@@ -69,28 +88,77 @@
   }
 
   var TV_MODE = detectTvMode();
+  if (TV_MODE && document.documentElement && document.documentElement.classList) {
+    document.documentElement.classList.add('budflix-tv');
+  }
   var TRAILERS_ENABLED = TV_MODE ? TRAILERS_ON_TV : true;
 
-  /* Réglages imposés par le serveur */
+  /* Add-on Netflin media-covers : chargé uniquement hors TV pour éviter
+     container-type/cqw, :has(), text-shadow et les images .webp sur webOS. */
+  function loadDesktopMediaCovers() {
+    if (TV_MODE || !document.head) return;
+    if (document.getElementById('budflix-media-covers')) return;
+    var link = document.createElement('link');
+    link.id = 'budflix-media-covers';
+    link.rel = 'stylesheet';
+    link.href = 'https://cdn.jsdelivr.net/gh/ahza-code/Netflin@v1.2.5/Theme/add-ons/media-covers.min.css';
+    document.head.appendChild(link);
+  }
+  loadDesktopMediaCovers();
+
+  /* Réglages imposés par le serveur (toutes les clés Media Bar centralisées ici) */
   var SERVER_CONFIG = {
-    layout: 'classic',               /* 'classic' | 'marquee' | 'plate' */
-    shuffleInterval: 12000,          /* durée d'une slide, en ms */
-    maxItems: 5,
-    maxMovies: 0,                    /* 0 = pas de quota */
+    shuffleInterval: TV_MODE ? 18000 : 12000, /* durée d'une slide, en ms */
+    retryInterval: 500,                       /* délai entre essais d'init */
+    minSwipeDistance: 50,                     /* glissement min en px */
+    loadingCheckInterval: 100,                /* fréquence vérif. écran de chargement */
+    maxPlotLength: 360,                       /* limite texte du synopsis */
+    maxItems: TV_MODE ? 3 : 5,                /* titres max (allégé sur TV) */
+    maxMovies: 0,                             /* 0 = pas de quota */
     maxSeries: 0,
-    libraries: [],                   /* [] = toutes ; sinon ['Films', 'Séries'] */
-    trailerLibraries: [],            /* [] = partout où les trailers sont activés */
+    libraries: [],                            /* [] = toutes ; sinon ['Films', 'Séries'] */
+    trailerLibraries: [],                     /* [] = partout où les trailers sont activés */
+    preloadCount: TV_MODE ? 0 : 1,            /* 0 slide préchargée sur TV */
+    maxDots: 5,                               /* points de pagination max */
+    mixTypesInFirst: 3,                       /* mélange films/séries au début */
+    fadeTransitionDuration: TV_MODE ? 0 : 500,/* pas de fondu sur TV */
+    slideAnimationEnabled: !TV_MODE,          /* pas de zoom Ken Burns sur TV */
     enableTrailers: TRAILERS_ENABLED,
     allowTrailersOnTouch: false,
+    trailerAlternateCutTerms: [
+      'sign language',
+      'asl trailer',
+      'audio description',
+      'audio described',
+      'described audio',
+      'vertical'
+    ],
+    syncPageBackdrop: false,                  /* ne pas remplacer l'arrière-plan Jellyfin */
+    youtubeApiLoadTimeoutMs: 8000,
     trailerStartDelayMs: 3500,
+    trailerPlaybackWatchdogMs: 4000,
     trailerVolume: 50,
     trailerCaptions: false,
+    touchLayoutMaxWidth: 767,
+    showLoadingScreen: false,
+    loadingScreenTimeoutMs: 10000,
+    authWaitTimeoutMs: 30000,
+    authFastPollIntervalMs: 30,
+    authFastPollWindowMs: 8000,
+    earlyStartFromStoredCredentials: true,
+    useBlurHashPlaceholder: !TV_MODE,         /* désactivé sur TV */
+    layout: 'classic',                        /* 'classic' | 'marquee' | 'plate' */
+    plateLuminance: 0.035,
+    plateAccentLuminance: 0.42,
+    plateFallback: 'rgb(28 30 34)',
+    plateAccentFallback: 'rgb(150 156 166)',
+    plateSpecRows: 4,
     preferLocalTrailers: true,
-    slideAnimationEnabled: true,
-    syncPageBackdrop: false,
     pauseOnHover: true,
     rememberOrderForSession: true,
     respectDataSaver: true,
+    measureStartup: false,                    /* pas d'observateur global de mesure */
+    enableSponsorBlock: false,
 
     /* Verrou : aucune personnalisation possible depuis le navigateur */
     lock: [
@@ -125,6 +193,11 @@
 
   var tickTasks = [];
   var tickCount = 0;
+  var tickTimer = null;
+  var resyncTimer = null;
+  var resyncAttempts = 0;
+  var MAX_RESYNC_ATTEMPTS = 16; /* 16 * 250 ms = 4 s max, uniquement pendant fermeture OSD */
+  var homeActiveCallbacks = [];
   var overlay = null;
   var overlayLines = [];
 
@@ -147,6 +220,23 @@
     return /#!?\/home/i.test(window.location.hash);
   }
 
+  function isVideoRoute() {
+    return /#!?\/video/i.test(window.location.hash);
+  }
+
+  /* Détecte le lecteur principal sans se fier uniquement à <video>
+     (la Media Bar peut créer un <video> pour un trailer local). */
+  function isMainPlayerActive() {
+    if (isVideoRoute()) return true;
+    var osd = document.getElementById('videoOsdPage');
+    if (osd && !osd.classList.contains('hide')) return true;
+    return !!query('.videoPlayerContainer-onTop');
+  }
+
+  function isHomeActive() {
+    return isHomeRoute() && !isMainPlayerActive();
+  }
+
   function isPageRoot(el) {
     return !el || el === document.body || el === document.documentElement;
   }
@@ -160,18 +250,81 @@
     }
   }
 
-  /* Une seule minuterie pour toutes les tâches permanentes (moins de réveils CPU) */
+  /* Une seule minuterie pour les tâches périodiques, arrêtée hors accueil / en lecture */
+  function clearResyncTimer() {
+    if (resyncTimer !== null) {
+      window.clearTimeout(resyncTimer);
+      resyncTimer = null;
+    }
+  }
+
+  function stopTickTimer() {
+    if (tickTimer !== null) {
+      window.clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  }
+
+  function onHomeActive(callback) {
+    homeActiveCallbacks.push(callback);
+  }
+
+  function notifyHomeActive() {
+    for (var i = 0; i < homeActiveCallbacks.length; i++) {
+      safely(homeActiveCallbacks[i]);
+    }
+  }
+
+  function schedulePlayerCloseResync() {
+    if (resyncTimer !== null || resyncAttempts >= MAX_RESYNC_ATTEMPTS) return;
+    resyncAttempts++;
+    resyncTimer = window.setTimeout(function () {
+      resyncTimer = null;
+      syncTickTimer();
+    }, 250);
+  }
+
+  function syncTickTimer() {
+    if (document.hidden || !isHomeRoute()) {
+      resyncAttempts = 0;
+      clearResyncTimer();
+      stopTickTimer();
+      return;
+    }
+    /* Retour sur #/home alors que l'OSD/lecteur principal est encore en cours
+       de fermeture : resynchronisation bornée (4 s max), sans polling permanent. */
+    if (isMainPlayerActive()) {
+      stopTickTimer();
+      schedulePlayerCloseResync();
+      return;
+    }
+    resyncAttempts = 0;
+    clearResyncTimer();
+    if (tickTasks.length && tickTimer === null) {
+      tickTimer = window.setInterval(onTick, TICK_MS);
+    }
+    notifyHomeActive();
+  }
+
   function every(periodMs, task) {
     tickTasks.push({ ticks: Math.max(1, Math.round(periodMs / TICK_MS)), run: task });
-    if (tickTasks.length === 1) window.setInterval(onTick, TICK_MS);
+    syncTickTimer();
   }
 
   function onTick() {
+    if (document.hidden || !isHomeActive()) {
+      syncTickTimer();
+      return;
+    }
     tickCount++;
     tickTasks.forEach(function (task) {
       if (tickCount % task.ticks === 0) safely(task.run);
     });
   }
+
+  window.addEventListener('hashchange', syncTickTimer);
+  window.addEventListener('popstate', syncTickTimer);
+  document.addEventListener('visibilitychange', syncTickTimer);
 
   function overlayLog(text) {
     if (!DEBUG_OVERLAY) return;
@@ -219,57 +372,66 @@
       ' opacity=' + cs.opacity + ' position=' + cs.position + ']';
   }
 
-  /* Attend que le Media Bar soit chargé (60 s maximum) */
+  /* Attend que le Media Bar soit chargé (18 s max, ralenti après 3 s) */
   function waitForMediaBar(callback) {
     var tries = 0;
+    var elapsedMs = 0;
+    var MAX_MS = 18000;
     (function poll() {
       var api = window.slideshowPure;
       if (api && api.STATE && api.STATE.slideshow && api.CONFIG) {
         callback(api);
-      } else if (++tries < 600) {
-        window.setTimeout(poll, 100);
+      } else if (elapsedMs < MAX_MS) {
+        var delay = tries < 30 ? 100 : 400;
+        tries++;
+        elapsedMs += delay;
+        window.setTimeout(poll, delay);
       } else {
-        log('window.slideshowPure introuvable après 60 s');
+        log('window.slideshowPure introuvable après 18 s');
       }
     })();
   }
 
   /* ====================================================================== */
-  /* ====================================================================== */
-  /* Démarrage TV : menu et Media Bar visibles sans attente, rangées ensuite */
+  /* Démarrage TV : rangées visibles par défaut (affichage sûr)             */
   /* ====================================================================== */
   function initTvStartupOrder() {
     if (!TV_MODE) return;
 
     var html = document.documentElement;
     var attempts = 0;
-    var maxAttempts = 150;
+    var maxAttempts = 18;
     var pollTimer = null;
     var fallbackTimer = null;
 
+    function clearTimers() {
+      window.clearTimeout(pollTimer);
+      window.clearTimeout(fallbackTimer);
+      pollTimer = null;
+      fallbackTimer = null;
+    }
+
     function releaseFallback() {
-      if (!isHomeRoute()) return;
+      clearTimers();
+      html.classList.remove('mb-tv-rows-pending');
       html.classList.add('mb-tv-header-ready');
       html.classList.add('mb-tv-mediabar-ready');
-      log('ordre visuel TV : affichage de secours des rangées');
+      log('ordre visuel TV : rangées affichées');
     }
 
     function check() {
-      if (!isHomeRoute()) return;
+      if (!isHomeActive()) {
+        clearTimers();
+        html.classList.remove('mb-tv-rows-pending');
+        return;
+      }
 
-      /* Le menu et la Media Bar ne sont jamais masqués ni retardés par ce script. */
       if (query('.skinHeader')) html.classList.add('mb-tv-header-ready');
 
       var activeSlide = query('#slides-container .slide.active');
       var slideContent = activeSlide && query('.slide-content', activeSlide);
       if (html.classList.contains('mb-tv-header-ready') && activeSlide && slideContent) {
-        html.classList.add('mb-tv-mediabar-ready');
-      }
-
-      if (html.classList.contains('mb-tv-header-ready') &&
-          html.classList.contains('mb-tv-mediabar-ready')) {
-        window.clearTimeout(pollTimer);
-        window.clearTimeout(fallbackTimer);
+        releaseFallback();
         log('menu et Media Bar visibles ; rangées prêtes');
         return;
       }
@@ -278,22 +440,33 @@
         releaseFallback();
         return;
       }
-      pollTimer = window.setTimeout(check, 200);
+      pollTimer = window.setTimeout(check, 350);
     }
 
     function beginHomeStartup() {
-      if (!isHomeRoute()) return;
+      clearTimers();
+      if (!isHomeActive()) {
+        html.classList.remove('mb-tv-rows-pending');
+        return;
+      }
+      /* Affichage sûr par défaut : on ne masque temporairement les rangées que
+         si la Media Bar est réellement présente. */
+      var hasMediaBar = !!(window.slideshowPure || document.getElementById('slides-container'));
+      if (!hasMediaBar) {
+        releaseFallback();
+        return;
+      }
       attempts = 0;
       html.classList.remove('mb-tv-header-ready');
       html.classList.remove('mb-tv-mediabar-ready');
-      window.clearTimeout(pollTimer);
-      window.clearTimeout(fallbackTimer);
-      fallbackTimer = window.setTimeout(releaseFallback, 30000);
+      html.classList.add('mb-tv-rows-pending');
+      fallbackTimer = window.setTimeout(releaseFallback, 6000);
       check();
     }
 
     beginHomeStartup();
     window.addEventListener('hashchange', beginHomeStartup);
+    window.addEventListener('popstate', beginHomeStartup);
   }
   /* ====================================================================== */
   /* 0. Jellyfin Media Player : classe client-jmp                            */
@@ -339,6 +512,7 @@
     ];
     var keys = Object.keys(SERVER_CONFIG).filter(function (key) { return key !== 'lock'; });
     var restarts = 0;
+    var pendingRestart = false;
 
     function differs(key) {
       var expected = SERVER_CONFIG[key];
@@ -352,33 +526,48 @@
       return STRUCTURAL_KEYS.indexOf(key) !== -1;
     }
 
-    function enforce(first) {
+    function runPendingRestart() {
+      if (!pendingRestart || restarts >= 3) return;
+      if (document.hidden || !isHomeActive()) return;
+      pendingRestart = false;
+      restarts++;
+      log('relance différée de la barre (' + restarts + '/3)');
+      api.reset();
+      api.bootstrap();
+    }
+
+    function applyServerConfig(first) {
       var diff = keys.filter(differs);
-      if (!first && !diff.length) return;
+      if (!first && !diff.length) return diff;
 
       if (first && typeof api.clearConfig === 'function') api.clearConfig();
       api.applyConfig(SERVER_CONFIG, { trusted: true, label: 'mediabar-tv' });
       if (!diff.length) {
         log('réglages déjà conformes ; verrou enregistré');
-        return;
+        return diff;
       }
       log('réglages appliqués :', diff.join(', '));
 
-      var timer = api.STATE.slideshow.slideInterval;
+      var timer = api.STATE && api.STATE.slideshow && api.STATE.slideshow.slideInterval;
       if (timer && diff.indexOf('shuffleInterval') !== -1) {
         timer.interval = api.CONFIG.shuffleInterval;
       }
+      return diff;
+    }
+
+    function enforce(first) {
+      var diff = applyServerConfig(first);
       if (restarts < 3 && diff.some(isStructural)) {
-        restarts++;
-        log('relance de la barre (' + restarts + '/3)');
-        api.reset();
-        api.bootstrap();
+        pendingRestart = true;
       }
+      runPendingRestart();
     }
 
     every(3000, function () {
-      if (!document.hidden) enforce(false);
+      if (!document.hidden && isHomeActive()) enforce(false);
     });
+    onHomeActive(runPendingRestart);
+    /* Enregistre immédiatement la config sans relancer le carrousel hors accueil */
     enforce(true);
   }
 
@@ -439,7 +628,7 @@
 
     every(1000, function () {
       if (document.hidden) return;
-      if (!isHomeRoute() || !homeTabIsActive()) {
+      if (!isHomeActive() || !homeTabIsActive()) {
         homeSince = 0;
         attempts = 0;
         return;
@@ -616,7 +805,7 @@
     /* Raison de la suspension, les tests les moins coûteux en premier */
     function computeReason() {
       if (document.hidden) return 'page masquée';
-      if (!isHomeRoute()) return 'hors accueil';
+      if (!isHomeActive()) return 'hors accueil';
       if (screensaverActive()) return 'écran de veille';
 
       var container = document.getElementById('slides-container');
@@ -768,6 +957,8 @@
     var shielded = false;
     var shieldTimer = 0;
     var slideTimer = 0;
+    var focusPollTimer = null;
+    var focusDone = false;
     /* Position du dernier élément focalisé dans les rangées */
     var lastRow = null;
     var supportsPreventScroll = detectPreventScroll();
@@ -834,8 +1025,26 @@
       shieldTimer = window.setTimeout(liftShield, GUARD_MS);
     }
 
+    var MOVE_EVENTS = ['pointerdown', 'mousedown', 'touchstart'];
+
+    function detachMoveListeners() {
+      MOVE_EVENTS.forEach(function (name) {
+        window.removeEventListener(name, markUserMoved, PASSIVE_CAPTURE);
+      });
+    }
+
+    function stopFocusPoll() {
+      if (focusPollTimer !== null) {
+        window.clearTimeout(focusPollTimer);
+        focusPollTimer = null;
+      }
+    }
+
     function markUserMoved() {
+      if (userMoved) return;
       userMoved = true;
+      stopFocusPoll();
+      detachMoveListeners();
       liftShield();
     }
 
@@ -1081,6 +1290,7 @@
     /* Mémorise la position dans les rangées ; au démarrage, reprend aussitôt le
        focus que Jellyfin place de lui-même sur un média */
     function onFocusIn(e) {
+      if (!isHomeActive()) return;
       var target = e.target;
       if (!isInRows(target)) {
         lastRow = null;
@@ -1103,11 +1313,11 @@
       if (!KEEP_INITIAL_FOCUS) return;
       var restores = 0;
       var timer = window.setInterval(function () {
-        if (!guardActive() || restores >= 10) {
+        if (!guardActive() || !isHomeActive() || restores >= 10) {
           window.clearInterval(timer);
           return;
         }
-        if (document.hidden || !isHomeRoute() || !isPageRoot(document.activeElement)) return;
+        if (document.hidden || !isPageRoot(document.activeElement)) return;
         restores++;
         log('focus retombé sur <body> : reprise (' + restores + '/10)');
         focusDefault();
@@ -1121,11 +1331,18 @@
     }
 
     function initialFocus() {
-      if (DEFAULT_FOCUS === 'none') return;
+      if (DEFAULT_FOCUS === 'none' || userMoved || focusDone) return;
       var tries = 0;
-      (function poll() {
-        if (userMoved) return;
-        if (isHomeRoute() && focusDefault()) {
+
+      function poll() {
+        focusPollTimer = null;
+        if (userMoved || focusDone) return;
+        if (document.hidden || !isHomeActive()) {
+          /* Suspendu hors accueil / pendant la lecture ; repris via onHomeActive */
+          return;
+        }
+        if (focusDefault()) {
+          focusDone = true;
           armGuard();
           startFocusKeeper();
           if (LOGGING) {
@@ -1135,18 +1352,28 @@
           return;
         }
         if (LOGGING && tries % 20 === 0) {
-          log('attente (essai ' + tries + ') : accueil=' + isHomeRoute() +
+          log('attente (essai ' + tries + ') : accueil=' + isHomeActive() +
             ', onglet=' + (homeTab() ? 'trouvé' : 'introuvable') +
             ', carrousel=' + (activeButtons().length ? 'prêt' : 'absent'));
         }
         if (++tries < 160) {
           /* 100 ms pendant 5 s, puis 250 ms (environ 30 s au total) */
-          window.setTimeout(poll, tries < 50 ? 100 : 250);
+          focusPollTimer = window.setTimeout(poll, tries < 50 ? 100 : 250);
         } else {
           log('focus initial abandonné');
           debugDump();
         }
-      })();
+      }
+
+      function resume() {
+        if (userMoved || focusDone || document.hidden || !isHomeActive()) return;
+        if (focusPollTimer !== null) return;
+        tries = 0;
+        poll();
+      }
+
+      onHomeActive(resume);
+      resume();
     }
 
     /* ---------- Touches ---------- */
@@ -1272,7 +1499,7 @@
       var key = e.keyCode;
       var isBack = BACK_KEYS.indexOf(key) !== -1;
       if (!isBack && !isArrow(key) && key !== KEY.ENTER) return;
-      if (!isHomeRoute()) return;
+      if (!isHomeActive()) return;
       var panel = query('.ss-settings.is-open');
       if (isBack && !panel) return;
       markUserMoved();
@@ -1300,7 +1527,7 @@
         'largeur=' + window.innerWidth + ' hauteur=' + window.innerHeight +
           ' ratio=' + (window.devicePixelRatio || 1),
         'html.class=' + document.documentElement.className,
-        'hash=' + window.location.hash + ' accueil=' + isHomeRoute(),
+        'hash=' + window.location.hash + ' accueil=' + isHomeRoute() + ' actif=' + isHomeActive(),
         'affichage TV=' + TV_MODE + ' trailers=' + SERVER_CONFIG.enableTrailers,
         'skinHeader : ' + describeBox(query('.skinHeader')),
         'headerTabs : ' + describeBox(query('.headerTabs')),
@@ -1330,11 +1557,11 @@
     document.addEventListener('focusin', onFocusIn, true);
     window.addEventListener('keydown', onKeyDown, true);
     /* Souris, Magic Remote, toucher : l'utilisateur reprend la main */
-    ['pointerdown', 'mousedown', 'touchstart'].forEach(function (name) {
+    MOVE_EVENTS.forEach(function (name) {
       window.addEventListener(name, markUserMoved, PASSIVE_CAPTURE);
     });
     every(500, function () {
-      if (!document.hidden && isHomeRoute()) syncTabindex();
+      if (!document.hidden && isHomeActive()) syncTabindex();
     });
 
     /* Injecté tard (JavaScript Injector) : la page est souvent déjà chargée */
@@ -1348,8 +1575,11 @@
      clic, le bouton se déplace avant le relâchement et le clic est perdu. On
      empêche donc la souris de donner le focus (le clavier n'est pas concerné). */
   function keepClickInPlace(e) {
+    if (!isHomeActive()) return;
     var button = e.target.closest && e.target.closest('#slides-container button');
-    if (button && button.closest('.layout-tv')) e.preventDefault();
+    if (button && (button.closest('.layout-tv') || button.closest('.budflix-tv'))) {
+      e.preventDefault();
+    }
   }
 
   /* ====================================================================== */
@@ -1358,7 +1588,7 @@
   initTvStartupOrder();
   var tvRemoteActive = TV_REMOTE_SUPPORT && (PLATFORM !== 'other' || FORCE_TV_REMOTE);
   var trailersOn = !!SERVER_CONFIG.enableTrailers;
-  log('v16 chargée ; plateforme :', PLATFORM, '; affichage TV :', TV_MODE,
+  log('v18 chargée ; plateforme :', PLATFORM, '; affichage TV :', TV_MODE,
     '; trailers :', trailersOn, '; télécommande :', tvRemoteActive);
 
   /* Jellyfin Media Player n'existe que sur ordinateur */
