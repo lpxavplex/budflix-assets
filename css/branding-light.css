@@ -1,0 +1,101 @@
+/* Budflix léger, sans import Netflin. */
+/* En-tête desktop du client web, lien d’accueil Budflix. */
+.layout-desktop header.MuiPaper-root .MuiStack-root > a.MuiButton-root[href="#/"]:first-child {
+  font-size: 0 !important;
+  padding: 0 !important;
+}
+
+.layout-desktop header.MuiPaper-root .MuiStack-root > a.MuiButton-root[href="#/"]:first-child:hover:not(:focus-visible):not(.Mui-focusVisible) {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  border-color: transparent !important;
+}
+
+.layout-desktop header.MuiPaper-root .MuiStack-root > a.MuiButton-root[href="#/"]:first-child > .MuiButton-startIcon {
+  display: none !important;
+}
+
+.layout-desktop header.MuiPaper-root .MuiStack-root > a.MuiButton-root[href="#/"]:first-child::before {
+  content: "";
+  display: block;
+  flex: 0 0 auto;
+  width: 8rem;
+  height: 2.67rem !important;
+  /* Compenser la marge transparente du PNG. */
+  margin-left: -0.59rem;
+  margin-right: 0.59rem;
+  aspect-ratio: auto;
+  background: var(--budflix-logo) center / contain no-repeat;
+}
+
+/* Loaders */
+.mdl-spinner__layer-1,
+.mdl-spinner__layer-2,
+.mdl-spinner__layer-3,
+.mdl-spinner__layer-4 {
+  border-color: var(--budflix-red) !important;
+}
+
+.MuiCircularProgress-root {
+  color: var(--budflix-red) !important;
+}
+
+.MuiLinearProgress-bar {
+  background-color: var(--budflix-red) !important;
+}
+
+:root,
+:root[data-theme] {
+  --budflix-red: #e50914;
+  --budflix-logo: url("https://cdn.jsdelivr.net/gh/lpxavplex/budflix-assets@main/img/budflix-logo.png");
+
+  --jf-palette-primary-main: var(--budflix-red);
+  --jf-palette-primary-mainChannel: 229 9 20;
+  --jf-palette-primary-light: #ff303b;
+  --jf-palette-primary-dark: #b20710;
+  --jf-palette-primary-contrastText: #fff;
+  --jf-palette-secondary-main: var(--budflix-red);
+  --jf-palette-secondary-mainChannel: 229 9 20;
+  --jf-palette-secondary-contrastText: #fff;
+}
+
+/* Boutons principaux */
+.button-submit:not(:disabled) {
+  background-color: var(--budflix-red) !important;
+  color: #fff !important;
+}
+
+.button-accent-flat {
+  color: var(--budflix-red) !important;
+}
+
+/* Onglets sélectionnés */
+.emby-tab-button-active {
+  color: var(--budflix-red) !important;
+  box-shadow: inset 0 -2px 0 var(--budflix-red) !important;
+}
+
+.MuiTabs-indicator {
+  background-color: var(--budflix-red) !important;
+}
+
+/* Progression et lecteur */
+.playbackProgress > div,
+.sliderMarker.watched,
+.mdl-slider-background-lower {
+  background-color: var(--budflix-red) !important;
+}
+
+.mdl-slider {
+  color: var(--budflix-red) !important;
+}
+
+.mdl-slider::-webkit-slider-thumb {
+  background: var(--budflix-red) !important;
+}
+
+.mdl-slider::-moz-range-thumb {
+  background: var(--budflix-red) !important;
+}
+
