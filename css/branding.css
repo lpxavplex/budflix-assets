@@ -1,8 +1,56 @@
 /* Version Netflin épinglée sur le tag v1.2.5 (commit a62266ebd51191bb5cc8e519faaa2b96dcf4f61f) */
 @import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@v1.2.5/Theme/Netflin.min.css");
-/* DÉPENDANCE : media-covers.min.css est chargé dynamiquement par media-bar-custom.js
-   uniquement hors TV (!TV_MODE). Sur ordinateur, si branding.css est utilisé sans
-   media-bar-custom.js, l'extension media-covers ne sera pas chargée. */
+@import url("https://cdn.jsdelivr.net/gh/ahza-code/Netflin@v1.2.5/Theme/add-ons/media-covers.min.css");
+
+/* Éviter le fondu différé de Jellyfin sur les couvertures Netflin. */
+.card:is([data-type="CollectionFolder"], [data-type="UserView"]):is(
+  [data-collectiontype="movies"],
+  [data-collectiontype="tvshows"],
+  [data-collectiontype="boxsets"],
+  [data-collectiontype="livetv"],
+  [data-collectiontype="books"],
+  [data-collectiontype="music"],
+  [data-collectiontype="musicvideos"]
+) .cardImageContainer {
+  opacity: 1 !important;
+  visibility: visible !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Netflin lit aria-label sur l’image, alors que Jellyfin le place sur le
+   bouton. Afficher le vrai nom de la carte, y compris les noms personnalisés. */
+.card:is([data-type="CollectionFolder"], [data-type="UserView"]) > .cardBox {
+  position: relative;
+  container-type: inline-size;
+}
+
+.card:is([data-type="CollectionFolder"], [data-type="UserView"]) .cardImageContainer::after {
+  content: none !important;
+}
+
+.card:is([data-type="CollectionFolder"], [data-type="UserView"]) > .cardBox > .cardText-first {
+  display: block !important;
+  position: absolute !important;
+  z-index: 2;
+  left: 6%;
+  bottom: 12.4%;
+  width: 88%;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #fff !important;
+  font-family: var(--nf-font-brand, sans-serif);
+  font-size: clamp(1rem, 13cqw, 2.5rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-align: left !important;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
 
 :root {
 --nf-wordmark: url("https://cdn.jsdelivr.net/gh/lpxavplex/budflix-assets@main/img/budflix-logo.png") !important;

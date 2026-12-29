@@ -35,9 +35,6 @@
          - Ordre de démarrage TV sûr par défaut (rangées visibles tant que la
            Media Bar n'est pas détectée, fallback réduit à 6 s).
          - Détachement des écouteurs markUserMoved après le premier geste.
-         - Add-on Netflin media-covers.min.css chargé dynamiquement par ce
-           script uniquement hors TV (!TV_MODE). Dépendance : sur ordinateur,
-           branding.css seul (sans ce script) ne charge plus media-covers.
    v18 : corrections de review.
          - Resynchronisation bornée (sans polling permanent) de syncTickTimer()
            si le retour sur #/home survient avant la fermeture complète de l'OSD.
@@ -92,19 +89,6 @@
     document.documentElement.classList.add('budflix-tv');
   }
   var TRAILERS_ENABLED = TV_MODE ? TRAILERS_ON_TV : true;
-
-  /* Add-on Netflin media-covers : chargé uniquement hors TV pour éviter
-     container-type/cqw, :has(), text-shadow et les images .webp sur webOS. */
-  function loadDesktopMediaCovers() {
-    if (TV_MODE || !document.head) return;
-    if (document.getElementById('budflix-media-covers')) return;
-    var link = document.createElement('link');
-    link.id = 'budflix-media-covers';
-    link.rel = 'stylesheet';
-    link.href = 'https://cdn.jsdelivr.net/gh/ahza-code/Netflin@v1.2.5/Theme/add-ons/media-covers.min.css';
-    document.head.appendChild(link);
-  }
-  loadDesktopMediaCovers();
 
   /* Réglages imposés par le serveur (toutes les clés Media Bar centralisées ici) */
   var SERVER_CONFIG = {
