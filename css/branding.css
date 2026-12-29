@@ -236,7 +236,7 @@
    ========================================================== */
 
 .layout-desktop:not(.client-jmp) #slides-container .slide-content {
-  --desk-text-drop: clamp(20px, 5vh, 60px);
+  --desk-text-drop: clamp(8px, 2vh, 24px);
 
   bottom: calc(
     var(--slideshow-height)
@@ -337,14 +337,13 @@
 /* ==========================================================
    13. RANGÉES TV ANCRÉES AU CONTENU DU MEDIA BAR
    Le titre de My Media suit --slideshow-content-top plutôt que
-   le bas du hero plein écran. L'offset de -7,9 vh laisse environ
-   48 px après les commandes sur la capture 1920x1080 mesurée.
+   le bas du hero plein écran. L'offset laisse une marge après les commandes.
    Modifier --tv-home-rows-offset pour ajuster cet espace.
    ========================================================== */
 
 .layout-tv:not(.client-jmp),
 .budflix-tv:not(.client-jmp) {
-  --tv-home-rows-offset: -7.9vh;
+  --tv-home-rows-offset: -5.5vh;
 }
 
 .layout-tv:not(.client-jmp) .homeSectionsContainer,
